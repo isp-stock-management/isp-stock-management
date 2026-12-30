@@ -1,16 +1,38 @@
-## Hi there 👋
+# ISP Stock Management
 
-<!--
-**isp-stock-management/isp-stock-management** is a ✨ _special_ ✨ repository because its `README.md` (this file) appears on your GitHub profile.
+Private stock management software for an internet service provider.
 
-Here are some ideas to get you started:
+## Features
 
-- 🔭 I’m currently working on ...
-- 🌱 I’m currently learning ...
-- 👯 I’m looking to collaborate on ...
-- 🤔 I’m looking for help with ...
-- 💬 Ask me about ...
-- 📫 How to reach me: ...
-- 😄 Pronouns: ...
-- ⚡ Fun fact: ...
--->
+- Available Stock dashboard for WiFi Routers, Fiber Patch Cords, Chargers, Fiber Sleeves and Fiber Wire
+- Stock Received entries
+- Used Today entries
+- Evening Day Close
+- Daily Summary and Monthly Summary
+- Available Stock graph
+- Attached Google Sheet dashboard
+- CSV export and data backup
+
+## Run on localhost
+
+Open `index.html` directly in a browser, or run:
+
+```bash
+python -m http.server 8000
+```
+
+Then open:
+
+```text
+http://localhost:8000
+```
+
+## Access
+
+This repository is private. Access is limited to the owner and the client.
+Do not publish a public link.
+
+## Google Sheet
+
+The attached Google Sheet is linked from inside the software. Sheet access is
+limited to the owner and the client.

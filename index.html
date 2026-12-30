@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ISP Stock Management</title>
+<style>
+:root{--navy:#123a6d;--blue:#1d6fd1;--sky:#eaf3ff;--ink:#17233b;--muted:#64748b;--line:#dbe5f3;--good:#12805c;--bad:#c2410c}
+*{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:#f4f8ff;color:var(--ink)}
+header{background:linear-gradient(120deg,var(--navy),var(--blue));color:#fff;padding:26px 32px}
+header h1{margin:0;font-size:30px}header p{margin:6px 0 0;opacity:.9}
+main{max-width:1180px;margin:0 auto;padding:24px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px}
+.card,.panel{background:#fff;border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:0 6px 20px rgba(18,58,109,.06)}
+.card h3{margin:0 0 8px;font-size:15px;color:var(--muted)}.big{font-size:34px;font-weight:800;color:var(--navy)}
+.unit{font-size:14px;color:var(--muted);font-weight:600}.small{font-size:13px;color:var(--muted);margin-top:8px;line-height:1.5}
+h2{margin:28px 0 12px;color:var(--navy)}label{display:block;font-size:13px;font-weight:700;color:var(--muted);margin:10px 0 5px}
+input,select{width:100%;padding:11px;border:1px solid var(--line);border-radius:10px;font-size:15px;background:#fff}
+button{border:0;border-radius:10px;padding:11px 16px;font-weight:750;cursor:pointer;background:var(--blue);color:#fff;margin-top:14px}
+button.secondary{background:var(--sky);color:var(--navy)}button.close{background:var(--navy)}
+.forms{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+table{width:100%;border-collapse:collapse;background:#fff}th{background:var(--navy);color:#fff;text-align:left;padding:11px}td{padding:10px 11px;border-bottom:1px solid var(--line)}
+tr:nth-child(even) td{background:#f7fbff}.right{text-align:right}.msg{margin-top:12px;font-weight:700;color:var(--good)}
+canvas{width:100%;height:280px;background:#fff;border:1px solid var(--line);border-radius:16px;padding:10px}
+a{color:var(--blue);font-weight:750}.actions{display:flex;gap:10px;flex-wrap:wrap}
+@media(max-width:640px){main{padding:14px}header{padding:20px}.big{font-size:28px}}
+</style>
+</head>
+<body>
+<header>
+<h1>ISP Stock Management</h1>
+<p>Available stock, daily use, day close and monthly summary.</p>
+</header>
+<main>
+<h2>Available Stock</h2>
+<section id="cards" class="grid"></section>
+
+<section class="forms">
+<form class="panel" id="receivedForm">
+<h2 style="margin-top:0">Stock Received</h2>
+<label>Date</label><input type="date" id="receivedDate" required>
+<label>Item</label><select id="receivedItem"></select>
+<label>Quantity</label><input type="number" id="receivedQty" min="0" step="any" required>
+<button type="submit">Add Stock Received</button>
+<div class="msg" id="receivedMsg"></div>
+</form>
+
+<form class="panel" id="usedForm">
+<h2 style="margin-top:0">Used Today</h2>
+<label>Date</label><input type="date" id="usedDate" required>
+<label>Item</label><select id="usedItem"></select>
+<label>Quantity Used</label><input type="number" id="usedQty" min="0" step="any" required>
+<button type="submit">Add Used Today</button>
+<div class="msg" id="usedMsg"></div>
+</form>
+</section>
+
+<section class="panel" style="margin-top:16px">
+<h2 style="margin-top:0">Day Close</h2>
+<p class="small">Close the day in the evening. The next day opens with the remaining available stock.</p>
+<label>Date</label><input type="date" id="closeDate" style="max-width:260px">
+<button class="close" id="closeDay" type="button">Close Day</button>
+<div class="msg" id="closeMsg"></div>
+</section>
+
+<h2>Available Stock Graph</h2>
+<canvas id="chart" width="1100" height="320"></canvas>
+
+<h2>Daily Summary</h2>
+<div class="panel" style="padding:0;overflow:auto"><table id="dailyTable"></table></div>
+
+<h2>Monthly Summary</h2>
+<div class="panel" style="padding:0;overflow:auto"><table id="monthlyTable"></table></div>
+
+<h2>Entries</h2>
+<div class="panel" style="padding:0;overflow:auto"><table id="entriesTable"></table></div>
+
+<section class="panel" style="margin-top:20px">
+<h2 style="margin-top:0">Google Sheet</h2>
+<p class="small">Open the attached Google Sheet dashboard. Access is limited to the owner and the client.</p>
+<p><a href="https://docs.google.com/spreadsheets/d/1i7RjbW9IW7QptKWgm-9aXIqellr3tTYY6_agMGb4T98/edit" target="_blank" rel="noopener">Open ISP Stock Management — Google Sheet</a></p>
+<div class="actions">
+<button class="secondary" id="exportCsv" type="button">Export Entries CSV</button>
+<button class="secondary" id="exportJson" type="button">Backup Data</button>
+</div>
+</section>
+</main>
+<script>
+const ITEMS=[
+ {id:'wifi-routers',name:'WiFi Routers',unit:'pcs'},
+ {id:'fiber-patch-cords',name:'Fiber Patch Cords',unit:'packets'},
+ {id:'chargers',name:'Chargers',unit:'pcs'},
+ {id:'fiber-sleeves',name:'Fiber Sleeves',unit:'packets'},
+ {id:'fiber-wire',name:'Fiber Wire',unit:'meters'}
+];
+const KEY='isp-stock-management-v1';
+let state=JSON.parse(localStorage.getItem(KEY)||'{"entries":[],"closedDays":[]}');
+const $=id=>document.getElementById(id);
+const today=()=>new Date().toISOString().slice(0,10);
+['receivedDate','usedDate','closeDate'].forEach(id=>$(id).value=today());
+for(const id of ['receivedItem','usedItem']){
+  $(id).innerHTML=ITEMS.map(i=>`<option value="${i.id}">${i.name} (${i.unit})</option>`).join('');
+}
+function save(){localStorage.setItem(KEY,JSON.stringify(state));render();}
+function totals(){
+  const t={};ITEMS.forEach(i=>t[i.id]={received:0,used:0,available:0});
+  for(const e of state.entries){
+    if(e.type==='received')t[e.itemId].received+=e.qty;
+    if(e.type==='used')t[e.itemId].used+=e.qty;
+  }
+  ITEMS.forEach(i=>t[i.id].available=t[i.id].received-t[i.id].used);
+  return t;
+}
+function addEntry(type,date,itemId,qty){
+  qty=Number(qty);
+  if(!date||!(qty>0))return 'Enter a valid date and quantity.';
+  if(type==='used'&&qty>totals()[itemId].available)return 'Not enough available stock.';
+  state.entries.push({id:Date.now()+Math.random(),type,date,itemId,qty});
+  save();return 'Entry saved.';
+}
+$('receivedForm').onsubmit=e=>{e.preventDefault();$('receivedMsg').textContent=addEntry('received',$('receivedDate').value,$('receivedItem').value,$('receivedQty').value);e.target.reset();$('receivedDate').value=today();};
+$('usedForm').onsubmit=e=>{e.preventDefault();$('usedMsg').textContent=addEntry('used',$('usedDate').value,$('usedItem').value,$('usedQty').value);e.target.reset();$('usedDate').value=today();};
+$('closeDay').onclick=()=>{
+  const d=$('closeDate').value;if(!d)return;
+  if(!state.closedDays.includes(d))state.closedDays.push(d);
+  save();$('closeMsg').textContent='Day closed for '+d+'.';
+};
+function table(el,heads,rows){
+  el.innerHTML='<tr>'+heads.map(h=>`<th>${h}</th>`).join('')+'</tr>'+
+   (rows.length?rows.map(r=>'<tr>'+r.map((c,i)=>`<td class="${i>0?'right':''}">${c}</td>`).join('')+'</tr>').join(''):`<tr><td colspan="${heads.length}">No entries yet.</td></tr>`);
+}
+function render(){
+  const t=totals();
+  $('cards').innerHTML=ITEMS.map(i=>`<article class="card"><h3>${i.name}</h3><div class="big">${t[i.id].available} <span class="unit">${i.unit}</span></div><div class="small">Total Received: ${t[i.id].received}<br>Total Used: ${t[i.id].used}</div></article>`).join('');
+  const dates=[...new Set([...state.entries.map(e=>e.date),...state.closedDays])].sort().reverse();
+  table($('dailyTable'),['Date','Received','Used','Status'],dates.map(d=>[
+    d,
+    state.entries.filter(e=>e.date===d&&e.type==='received').reduce((s,e)=>s+e.qty,0),
+    state.entries.filter(e=>e.date===d&&e.type==='used').reduce((s,e)=>s+e.qty,0),
+    state.closedDays.includes(d)?'Closed':'Open'
+  ]));
+  const months=[...new Set(state.entries.map(e=>e.date.slice(0,7)))].sort().reverse();
+  table($('monthlyTable'),['Month','Received','Used'],months.map(m=>[
+    m,
+    state.entries.filter(e=>e.date.startsWith(m)&&e.type==='received').reduce((s,e)=>s+e.qty,0),
+    state.entries.filter(e=>e.date.startsWith(m)&&e.type==='used').reduce((s,e)=>s+e.qty,0)
+  ]));
+  table($('entriesTable'),['Date','Item','Type','Quantity','Unit'],
+    [...state.entries].sort((a,b)=>b.date.localeCompare(a.date)).map(e=>{
+      const i=ITEMS.find(x=>x.id===e.itemId);
+      return [e.date,i.name,e.type==='received'?'Stock Received':'Used Today',e.qty,i.unit];
+    }));
+  drawChart(t);
+}
+function drawChart(t){
+  const c=$('chart'),x=c.getContext('2d');x.clearRect(0,0,c.width,c.height);
+  const vals=ITEMS.map(i=>Math.max(0,t[i.id].available));
+  const max=Math.max(10,...vals),base=255,h=190,bw=120,gap=70,start=90;
+  x.strokeStyle='#dbe5f3';x.beginPath();x.moveTo(60,base);x.lineTo(1050,base);x.stroke();
+  ITEMS.forEach((item,i)=>{
+    const bh=vals[i]/max*h,left=start+i*(bw+gap);
+    x.fillStyle='#1d6fd1';x.fillRect(left,base-bh,bw,bh);
+    x.fillStyle='#123a6d';x.font='bold 22px Arial';x.textAlign='center';
+    x.fillText(String(vals[i]),left+bw/2,base-bh-10);
+    x.fillStyle='#475569';x.font='16px Arial';
+    x.fillText(item.name,left+bw/2,base+28);
+  });
+}
+function download(name,text,type){
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();URL.revokeObjectURL(a.href);
+}
+$('exportCsv').onclick=()=>{
+  const rows=[['Date','Item','Type','Quantity','Unit'],...state.entries.map(e=>{
+    const i=ITEMS.find(x=>x.id===e.itemId);
+    return [e.date,i.name,e.type,e.qty,i.unit];
+  })];
+  download('isp-stock-entries.csv',rows.map(r=>r.join(',')).join('\n'),'text/csv');
+};
+$('exportJson').onclick=()=>download('isp-stock-backup.json',JSON.stringify(state,null,2),'application/json');
+render();
+</script>
+</body>
+</html>
