@@ -10,6 +10,7 @@ Live software: https://isp-stock-management.github.io/isp-stock-management/
 - Stock Received entries
 - Used Today entries
 - Evening Day Close
+- Undo Last Entry and Delete for wrong entries
 - Daily Summary and Monthly Summary
 - Available Stock graph
 - Attached Google Sheet dashboard with graphs

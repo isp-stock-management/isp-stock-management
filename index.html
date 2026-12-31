@@ -18,6 +18,8 @@ h2{margin:28px 0 12px;color:var(--navy)}label{display:block;font-size:13px;font-
 input,select{width:100%;padding:11px;border:1px solid var(--line);border-radius:10px;font-size:15px;background:#fff}
 button{border:0;border-radius:10px;padding:11px 16px;font-weight:750;cursor:pointer;background:var(--blue);color:#fff;margin-top:14px}
 button.secondary{background:var(--sky);color:var(--navy)}button.close{background:var(--navy)}
+button.danger{background:#fff1f2;color:#be123c;border:1px solid #fecdd3}
+button.smallbtn{margin-top:0;padding:7px 12px;font-size:13px}
 .forms{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
 table{width:100%;border-collapse:collapse;background:#fff}th{background:var(--navy);color:#fff;text-align:left;padding:11px}td{padding:10px 11px;border-bottom:1px solid var(--line)}
 tr:nth-child(even) td{background:#f7fbff}.right{text-align:right}.msg{margin-top:12px;font-weight:700;color:var(--good)}
@@ -73,6 +75,11 @@ a{color:var(--blue);font-weight:750}.actions{display:flex;gap:10px;flex-wrap:wra
 <div class="panel" style="padding:0;overflow:auto"><table id="monthlyTable"></table></div>
 
 <h2>Entries</h2>
+<section class="panel" style="margin-bottom:14px">
+<p class="small" style="margin-top:0">Made a wrong entry? Undo the last entry, or delete any single entry from the list below.</p>
+<button class="danger" id="undoLast" type="button">Undo Last Entry</button>
+<div class="msg" id="undoMsg"></div>
+</section>
 <div class="panel" style="padding:0;overflow:auto"><table id="entriesTable"></table></div>
 
 <section class="panel" style="margin-top:20px">
@@ -99,6 +106,14 @@ const ITEMS=[
 const SCRIPT_URL='';
 const KEY='isp-stock-management-v1';
 let state=JSON.parse(localStorage.getItem(KEY)||'{"entries":[],"closedDays":[]}');
+if(!Array.isArray(state.entries))state.entries=[];
+if(!Array.isArray(state.closedDays))state.closedDays=[];
+if(!Array.isArray(state.log)){
+  state.log=[
+    ...state.entries.map(e=>({kind:'entry',id:e.id})),
+    ...state.closedDays.map(d=>({kind:'close',date:d}))
+  ];
+}
 const $=id=>document.getElementById(id);
 const today=()=>new Date().toISOString().slice(0,10);
 ['receivedDate','usedDate','closeDate'].forEach(id=>$(id).value=today());
@@ -119,12 +134,18 @@ async function loadFromSheet(){
     const res=await fetch(SCRIPT_URL);
     const data=await res.json();
     if(!data||!data.ok||!Array.isArray(data.entries))throw new Error('Bad response');
+    const loadedEntries=data.entries.map(e=>{
+      const item=ITEMS.find(i=>i.name===e.item);
+      return item?{id:e.entryId||e.id||(e.date+e.item+e.qty),type:e.type,date:e.date,itemId:item.id,qty:Number(e.qty)||0}:null;
+    }).filter(Boolean);
+    const loadedClosed=Array.isArray(data.closedDays)?data.closedDays:[];
     state={
-      entries:data.entries.map(e=>{
-        const item=ITEMS.find(i=>i.name===e.item);
-        return item?{id:e.id||(e.date+e.item+e.qty),type:e.type,date:e.date,itemId:item.id,qty:Number(e.qty)||0}:null;
-      }).filter(Boolean),
-      closedDays:Array.isArray(data.closedDays)?data.closedDays:[]
+      entries:loadedEntries,
+      closedDays:loadedClosed,
+      log:[
+        ...loadedEntries.map(e=>({kind:'entry',id:e.id})),
+        ...loadedClosed.map(d=>({kind:'close',date:d}))
+      ]
     };
     save();
     setSyncStatus('Connected to Google Sheet. Entries update the sheet.');
@@ -147,6 +168,7 @@ function addEntry(type,date,itemId,qty){
   if(type==='used'&&qty>totals()[itemId].available)return 'Not enough available stock.';
   const entry={id:'entry-'+Date.now()+'-'+Math.random().toString(36).slice(2,8),type,date,itemId,qty};
   state.entries.push(entry);
+  state.log.push({kind:'entry',id:entry.id});
   save();
   const item=ITEMS.find(i=>i.id===itemId);
   postToSheet({type,date,item:item.name,qty,unit:item.unit,id:entry.id});
@@ -156,11 +178,61 @@ $('receivedForm').onsubmit=e=>{e.preventDefault();$('receivedMsg').textContent=a
 $('usedForm').onsubmit=e=>{e.preventDefault();$('usedMsg').textContent=addEntry('used',$('usedDate').value,$('usedItem').value,$('usedQty').value);e.target.reset();$('usedDate').value=today();};
 $('closeDay').onclick=()=>{
   const d=$('closeDate').value;if(!d)return;
-  if(!state.closedDays.includes(d))state.closedDays.push(d);
+  if(!state.closedDays.includes(d)){state.closedDays.push(d);state.log.push({kind:'close',date:d});}
   save();
   postToSheet({type:'close',date:d});
   $('closeMsg').textContent='Day closed for '+d+'.';
 };
+function describeEntry(e){
+  const item=ITEMS.find(i=>i.id===e.itemId);
+  return (e.type==='received'?'Stock Received':'Used Today')+': '+e.qty+' '+(item?item.unit:'')+' '+(item?item.name:'')+' on '+e.date;
+}
+function deleteEntryById(id){
+  const idx=state.entries.findIndex(e=>String(e.id)===String(id));
+  if(idx===-1)return null;
+  const removed=state.entries.splice(idx,1)[0];
+  state.log=state.log.filter(l=>!(l.kind==='entry'&&String(l.id)===String(id)));
+  save();
+  postToSheet({type:'delete',entryId:removed.id});
+  return removed;
+}
+function undoClose(date){
+  state.closedDays=state.closedDays.filter(d=>d!==date);
+  state.log=state.log.filter(l=>!(l.kind==='close'&&l.date===date));
+  save();
+  postToSheet({type:'delete',entryId:'close-'+date});
+}
+$('undoLast').onclick=()=>{
+  while(state.log.length){
+    const last=state.log[state.log.length-1];
+    if(last.kind==='entry'){
+      const entry=state.entries.find(e=>String(e.id)===String(last.id));
+      if(!entry){state.log.pop();continue;}
+      if(!confirm('Undo this entry?\n\n'+describeEntry(entry)))return;
+      deleteEntryById(entry.id);
+      $('undoMsg').textContent='Entry removed: '+describeEntry(entry)+'.';
+      return;
+    }
+    if(last.kind==='close'){
+      if(!state.closedDays.includes(last.date)){state.log.pop();continue;}
+      if(!confirm('Undo Day Close for '+last.date+'?'))return;
+      undoClose(last.date);
+      $('undoMsg').textContent='Day Close removed for '+last.date+'.';
+      return;
+    }
+    state.log.pop();
+  }
+  $('undoMsg').textContent='Nothing to undo.';
+};
+$('entriesTable').addEventListener('click',ev=>{
+  const btn=ev.target.closest('button[data-delete-id]');
+  if(!btn)return;
+  const entry=state.entries.find(e=>String(e.id)===btn.dataset.deleteId);
+  if(!entry)return;
+  if(!confirm('Delete this entry?\n\n'+describeEntry(entry)))return;
+  deleteEntryById(entry.id);
+  $('undoMsg').textContent='Entry deleted: '+describeEntry(entry)+'.';
+});
 function table(el,heads,rows){
   el.innerHTML='<tr>'+heads.map(h=>`<th>${h}</th>`).join('')+'</tr>'+
    (rows.length?rows.map(r=>'<tr>'+r.map((c,i)=>`<td class="${i>0?'right':''}">${c}</td>`).join('')+'</tr>').join(''):`<tr><td colspan="${heads.length}">No entries yet.</td></tr>`);
@@ -181,10 +253,11 @@ function render(){
     state.entries.filter(e=>e.date.startsWith(m)&&e.type==='received').reduce((s,e)=>s+e.qty,0),
     state.entries.filter(e=>e.date.startsWith(m)&&e.type==='used').reduce((s,e)=>s+e.qty,0)
   ]));
-  table($('entriesTable'),['Date','Item','Type','Quantity','Unit'],
+  table($('entriesTable'),['Date','Item','Type','Quantity','Unit','Action'],
     [...state.entries].sort((a,b)=>b.date.localeCompare(a.date)).map(e=>{
       const i=ITEMS.find(x=>x.id===e.itemId);
-      return [e.date,i.name,e.type==='received'?'Stock Received':'Used Today',e.qty,i.unit];
+      return [e.date,i.name,e.type==='received'?'Stock Received':'Used Today',e.qty,i.unit,
+        `<button class="danger smallbtn" type="button" data-delete-id="${e.id}">Delete</button>`];
     }));
   drawChart(t);
 }

@@ -10,7 +10,9 @@
  *
  * The software POSTs each entry here; this script appends it to the
  * Entries tab and rebuilds Dashboard, Stock Summary, Daily Summary,
- * Monthly Summary and the chart data tabs from Entries.
+ * Monthly Summary and the chart data tabs from Entries. A POST with
+ * {type:'delete', entryId} removes that Entries row (Undo/Delete in
+ * the software) and rebuilds the same tabs.
  */
 
 var SPREADSHEET_ID = '1i7RjbW9IW7QptKWgm-9aXIqellr3tTYY6_agMGb4T98';
@@ -72,7 +74,8 @@ function readEntries_() {
       type: kind,
       qty: Math.abs(qty),
       unit: unit,
-      id: id
+      id: id,
+      entryId: id
     });
   }
   return { entries: entries, closedDays: closedDays };
@@ -90,6 +93,22 @@ function doPost(e) {
     var body = {};
     try { body = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (err) {}
     var type = String(body.type || '');
+
+    if (type === 'delete') {
+      var entryId = String(body.entryId || body.id || '');
+      if (!entryId) return json_({ ok: false, error: 'Missing entryId.' });
+      var entriesSheet = sheet_('Entries');
+      var values = entriesSheet.getDataRange().getValues();
+      for (var r = 1; r < values.length; r++) {
+        if (String(values[r][5] || '') === entryId) {
+          entriesSheet.deleteRow(r + 1);
+          rebuildAll_();
+          return json_({ ok: true, deleted: entryId });
+        }
+      }
+      return json_({ ok: false, error: 'Entry not found.' });
+    }
+
     var date = String(body.date || '').slice(0, 10);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
       return json_({ ok: false, error: 'Invalid date.' });
