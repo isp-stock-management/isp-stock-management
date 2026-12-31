@@ -107,7 +107,7 @@ const ITEMS=[
 ];
 // Paste the Google Apps Script Web app URL here to attach the Google Sheet.
 // While this is empty, entries are saved only in this browser.
-const SCRIPT_URL='';
+const SCRIPT_URL='https://script.google.com/macros/s/AKfycbzkw6WAMYgIIXDiNMdmqlC9YXyjeQkyKWWmxu4BrGXALWGHi7T0zfEEdX3m4IMB7gPcmQ/exec';
 const KEY='isp-stock-management-v1';
 let state=JSON.parse(localStorage.getItem(KEY)||'{"entries":[],"closedDays":[]}');
 if(!Array.isArray(state.entries))state.entries=[];
