@@ -15,6 +15,8 @@
  * the software) and rebuilds the same tabs.
  */
 
+var PIN_HASH = 'be7007310e1c7d57a243ce6c96322a9bf3ec3a3056b284d4fd837bed93a6dca8';
+
 var SPREADSHEET_ID = '1i7RjbW9IW7QptKWgm-9aXIqellr3tTYY6_agMGb4T98';
 
 var ITEMS = [
@@ -81,7 +83,21 @@ function readEntries_() {
   return { entries: entries, closedDays: closedDays };
 }
 
-function doGet() {
+function pinOk_(pin) {
+  if (!pin) return false;
+  var digest = Utilities.computeDigest(
+    Utilities.DigestAlgorithm.SHA_256, String(pin), Utilities.Charset.UTF_8);
+  var hex = digest.map(function (b) {
+    var v = (b + 256) % 256;
+    return (v < 16 ? '0' : '') + v.toString(16);
+  }).join('');
+  return hex === PIN_HASH;
+}
+
+function doGet(e) {
+  if (!pinOk_(e && e.parameter && e.parameter.pin)) {
+    return json_({ ok: false, error: 'Invalid PIN' });
+  }
   var data = readEntries_();
   return json_({ ok: true, entries: data.entries, closedDays: data.closedDays });
 }
@@ -93,6 +109,9 @@ function doPost(e) {
     var body = {};
     try { body = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (err) {}
     var type = String(body.type || '');
+    if (!pinOk_(body.pin)) {
+      return json_({ ok: false, error: 'Invalid PIN' });
+    }
 
     if (type === 'delete') {
       var entryId = String(body.entryId || body.id || '');

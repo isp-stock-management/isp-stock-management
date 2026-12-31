@@ -14,6 +14,7 @@ Live software: https://isp-stock-management.github.io/isp-stock-management/
 - Daily Summary and Monthly Summary
 - Available Stock graph
 - Attached Google Sheet dashboard with graphs
+- PIN lock — the software opens only with the owner/client PIN, and the Apps Script rejects requests without it
 - CSV export and data backup
 
 ## Attach the Google Sheet (one-time setup)
@@ -36,9 +37,11 @@ Stock Received, Used Today and Day Close entry is written to the sheet.
 The script rebuilds the Dashboard, Stock Summary, Daily Summary,
 Monthly Summary and chart data tabs after each entry.
 
-Note: anyone who has the software link can add entries through the web
-app endpoint. Keep the link with the owner and the client only. The
-Google Sheet itself stays private to the people it is shared with.
+Note: the software is protected by a PIN lock, and the Apps Script
+rejects requests without the correct PIN. Keep the link and PIN with
+the owner and the client only. The Google Sheet itself stays private
+to the people it is shared with. After updating `Code.gs`, redeploy
+the web app as a new version so the PIN check goes live.
 
 ## Run on localhost
 

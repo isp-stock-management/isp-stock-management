@@ -25,11 +25,30 @@ table{width:100%;border-collapse:collapse;background:#fff}th{background:var(--na
 tr:nth-child(even) td{background:#f7fbff}.right{text-align:right}.msg{margin-top:12px;font-weight:700;color:var(--good)}
 canvas{width:100%;height:280px;background:#fff;border:1px solid var(--line);border-radius:16px;padding:10px}
 a{color:var(--blue);font-weight:750}.actions{display:flex;gap:10px;flex-wrap:wrap}
+#lockScreen{position:fixed;inset:0;background:linear-gradient(140deg,var(--navy),var(--blue));display:flex;align-items:center;justify-content:center;z-index:100;padding:20px}
+#lockScreen[hidden]{display:none}
+.lockCard{background:#fff;border-radius:18px;padding:30px;width:100%;max-width:360px;text-align:center;box-shadow:0 18px 50px rgba(0,0,0,.25)}
+.lockCard h1{margin:0 0 6px;color:var(--navy);font-size:24px}
+.lockCard input{text-align:center;font-size:22px;letter-spacing:6px;margin-top:14px}
+.lockCard button{width:100%}
+#lockError{color:var(--bad);font-weight:700;min-height:20px;margin-top:12px}
+#lockBtn{float:right;margin-top:0;background:rgba(255,255,255,.18);color:#fff;border:1px solid rgba(255,255,255,.5)}
 @media(max-width:640px){main{padding:14px}header{padding:20px}.big{font-size:28px}}
 </style>
 </head>
 <body>
+<div id="lockScreen">
+  <form class="lockCard" id="lockForm">
+    <button id="lockBtn" type="button">Lock</button>
+<h1>ISP Stock Management</h1>
+    <p class="small">Enter PIN to open the software.</p>
+    <input type="password" id="pinInput" inputmode="numeric" autocomplete="off" placeholder="Enter PIN" aria-label="Enter PIN">
+    <button type="submit">Unlock</button>
+    <div id="lockError"></div>
+  </form>
+</div>
 <header>
+<button id="lockBtn" type="button">Lock</button>
 <h1>ISP Stock Management</h1>
 <p>Available stock, daily use, day close and monthly summary.</p>
 </header>
@@ -109,6 +128,8 @@ const ITEMS=[
 // While this is empty, entries are saved only in this browser.
 const SCRIPT_URL='https://script.google.com/macros/s/AKfycbzkw6WAMYgIIXDiNMdmqlC9YXyjeQkyKWWmxu4BrGXALWGHi7T0zfEEdX3m4IMB7gPcmQ/exec';
 const KEY='isp-stock-management-v1';
+const PIN_HASH='be7007310e1c7d57a243ce6c96322a9bf3ec3a3056b284d4fd837bed93a6dca8';
+let currentPin=sessionStorage.getItem('isp-stock-pin')||'';
 let state=JSON.parse(localStorage.getItem(KEY)||'{"entries":[],"closedDays":[]}');
 if(!Array.isArray(state.entries))state.entries=[];
 if(!Array.isArray(state.closedDays))state.closedDays=[];
@@ -128,14 +149,14 @@ function save(){localStorage.setItem(KEY,JSON.stringify(state));render();}
 function setSyncStatus(text){const el=$('syncStatus');if(el)el.textContent=text;}
 function postToSheet(payload){
   if(!SCRIPT_URL)return;
-  fetch(SCRIPT_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain'},body:JSON.stringify(payload)})
+  fetch(SCRIPT_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain'},body:JSON.stringify(Object.assign({},payload,{pin:currentPin}))})
     .then(()=>setSyncStatus('Connected to Google Sheet. Entries update the sheet.'))
     .catch(()=>setSyncStatus('Google Sheet could not be reached. Entry is saved in this browser.'));
 }
 async function loadFromSheet(){
   if(!SCRIPT_URL){setSyncStatus('Google Sheet is not attached yet. Entries are saved in this browser.');return;}
   try{
-    const res=await fetch(SCRIPT_URL);
+    const res=await fetch(SCRIPT_URL+'?pin='+encodeURIComponent(currentPin));
     const data=await res.json();
     if(!data||!data.ok||!Array.isArray(data.entries))throw new Error('Bad response');
     const loadedEntries=data.entries.map(e=>{
@@ -307,8 +328,37 @@ $('exportCsv').onclick=()=>{
   download('isp-stock-entries.csv',rows.map(r=>r.join(',')).join('\n'),'text/csv');
 };
 $('exportJson').onclick=()=>download('isp-stock-backup.json',JSON.stringify(state,null,2),'application/json');
-render();
-loadFromSheet();
+async function pinHash(pin){
+  const buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(pin));
+  return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join('');
+}
+async function unlockWith(pin){
+  if(await pinHash(pin)!==PIN_HASH)return false;
+  currentPin=pin;
+  sessionStorage.setItem('isp-stock-pin',pin);
+  $('lockScreen').hidden=true;
+  render();
+  loadFromSheet();
+  return true;
+}
+$('lockForm').onsubmit=async e=>{
+  e.preventDefault();
+  const ok=await unlockWith($('pinInput').value.trim());
+  if(!ok)$('lockError').textContent='Wrong PIN. Please try again.';
+  $('pinInput').value='';
+};
+$('lockBtn').onclick=()=>{
+  currentPin='';
+  sessionStorage.removeItem('isp-stock-pin');
+  $('lockError').textContent='';
+  $('lockScreen').hidden=false;
+  $('pinInput').focus();
+};
+if(currentPin){
+  unlockWith(currentPin).then(ok=>{if(!ok){currentPin='';sessionStorage.removeItem('isp-stock-pin');$('pinInput').focus();}});
+}else{
+  $('pinInput').focus();
+}
 </script>
 </body>
 </html>
