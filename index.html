@@ -78,6 +78,7 @@ a{color:var(--blue);font-weight:750}.actions{display:flex;gap:10px;flex-wrap:wra
 <section class="panel" style="margin-top:20px">
 <h2 style="margin-top:0">Google Sheet</h2>
 <p class="small">Open the attached Google Sheet dashboard. Access is limited to the owner and the client.</p>
+<p class="small" id="syncStatus"></p>
 <p><a href="https://docs.google.com/spreadsheets/d/1i7RjbW9IW7QptKWgm-9aXIqellr3tTYY6_agMGb4T98/edit" target="_blank" rel="noopener">Open ISP Stock Management — Google Sheet</a></p>
 <div class="actions">
 <button class="secondary" id="exportCsv" type="button">Export Entries CSV</button>
@@ -93,6 +94,9 @@ const ITEMS=[
  {id:'fiber-sleeves',name:'Fiber Sleeves',unit:'packets'},
  {id:'fiber-wire',name:'Fiber Wire',unit:'meters'}
 ];
+// Paste the Google Apps Script Web app URL here to attach the Google Sheet.
+// While this is empty, entries are saved only in this browser.
+const SCRIPT_URL='';
 const KEY='isp-stock-management-v1';
 let state=JSON.parse(localStorage.getItem(KEY)||'{"entries":[],"closedDays":[]}');
 const $=id=>document.getElementById(id);
@@ -102,6 +106,32 @@ for(const id of ['receivedItem','usedItem']){
   $(id).innerHTML=ITEMS.map(i=>`<option value="${i.id}">${i.name} (${i.unit})</option>`).join('');
 }
 function save(){localStorage.setItem(KEY,JSON.stringify(state));render();}
+function setSyncStatus(text){const el=$('syncStatus');if(el)el.textContent=text;}
+function postToSheet(payload){
+  if(!SCRIPT_URL)return;
+  fetch(SCRIPT_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain'},body:JSON.stringify(payload)})
+    .then(()=>setSyncStatus('Connected to Google Sheet. Entries update the sheet.'))
+    .catch(()=>setSyncStatus('Google Sheet could not be reached. Entry is saved in this browser.'));
+}
+async function loadFromSheet(){
+  if(!SCRIPT_URL){setSyncStatus('Google Sheet is not attached yet. Entries are saved in this browser.');return;}
+  try{
+    const res=await fetch(SCRIPT_URL);
+    const data=await res.json();
+    if(!data||!data.ok||!Array.isArray(data.entries))throw new Error('Bad response');
+    state={
+      entries:data.entries.map(e=>{
+        const item=ITEMS.find(i=>i.name===e.item);
+        return item?{id:e.id||(e.date+e.item+e.qty),type:e.type,date:e.date,itemId:item.id,qty:Number(e.qty)||0}:null;
+      }).filter(Boolean),
+      closedDays:Array.isArray(data.closedDays)?data.closedDays:[]
+    };
+    save();
+    setSyncStatus('Connected to Google Sheet. Entries update the sheet.');
+  }catch(err){
+    setSyncStatus('Google Sheet could not be reached. Showing entries saved in this browser.');
+  }
+}
 function totals(){
   const t={};ITEMS.forEach(i=>t[i.id]={received:0,used:0,available:0});
   for(const e of state.entries){
@@ -115,15 +145,21 @@ function addEntry(type,date,itemId,qty){
   qty=Number(qty);
   if(!date||!(qty>0))return 'Enter a valid date and quantity.';
   if(type==='used'&&qty>totals()[itemId].available)return 'Not enough available stock.';
-  state.entries.push({id:Date.now()+Math.random(),type,date,itemId,qty});
-  save();return 'Entry saved.';
+  const entry={id:'entry-'+Date.now()+'-'+Math.random().toString(36).slice(2,8),type,date,itemId,qty};
+  state.entries.push(entry);
+  save();
+  const item=ITEMS.find(i=>i.id===itemId);
+  postToSheet({type,date,item:item.name,qty,unit:item.unit,id:entry.id});
+  return SCRIPT_URL?'Entry saved and sent to Google Sheet.':'Entry saved.';
 }
 $('receivedForm').onsubmit=e=>{e.preventDefault();$('receivedMsg').textContent=addEntry('received',$('receivedDate').value,$('receivedItem').value,$('receivedQty').value);e.target.reset();$('receivedDate').value=today();};
 $('usedForm').onsubmit=e=>{e.preventDefault();$('usedMsg').textContent=addEntry('used',$('usedDate').value,$('usedItem').value,$('usedQty').value);e.target.reset();$('usedDate').value=today();};
 $('closeDay').onclick=()=>{
   const d=$('closeDate').value;if(!d)return;
   if(!state.closedDays.includes(d))state.closedDays.push(d);
-  save();$('closeMsg').textContent='Day closed for '+d+'.';
+  save();
+  postToSheet({type:'close',date:d});
+  $('closeMsg').textContent='Day closed for '+d+'.';
 };
 function table(el,heads,rows){
   el.innerHTML='<tr>'+heads.map(h=>`<th>${h}</th>`).join('')+'</tr>'+
@@ -178,6 +214,7 @@ $('exportCsv').onclick=()=>{
 };
 $('exportJson').onclick=()=>download('isp-stock-backup.json',JSON.stringify(state,null,2),'application/json');
 render();
+loadFromSheet();
 </script>
 </body>
 </html>

@@ -1,6 +1,8 @@
 # ISP Stock Management
 
-Private stock management software for an internet service provider.
+Stock management software for an internet service provider.
+
+Live software: https://isp-stock-management.github.io/isp-stock-management/
 
 ## Features
 
@@ -10,8 +12,32 @@ Private stock management software for an internet service provider.
 - Evening Day Close
 - Daily Summary and Monthly Summary
 - Available Stock graph
-- Attached Google Sheet dashboard
+- Attached Google Sheet dashboard with graphs
 - CSV export and data backup
+
+## Attach the Google Sheet (one-time setup)
+
+Entries update the Google Sheet through a Google Apps Script web app
+(`Code.gs` in this repository). Set it up once:
+
+1. Open the **ISP Stock Management — Google Sheet**.
+2. Go to **Extensions > Apps Script**.
+3. Delete the sample code, paste the full contents of `Code.gs`, and save.
+4. Click **Deploy > New deployment**.
+5. Choose type **Web app**.
+6. Set **Execute as: Me**.
+7. Set **Who has access: Anyone**.
+8. Click **Deploy**, approve the permissions, and copy the **Web app URL**.
+9. In `index.html`, set that URL as the `SCRIPT_URL` constant and push.
+
+After that, opening the software loads entries from the sheet, and every
+Stock Received, Used Today and Day Close entry is written to the sheet.
+The script rebuilds the Dashboard, Stock Summary, Daily Summary,
+Monthly Summary and chart data tabs after each entry.
+
+Note: anyone who has the software link can add entries through the web
+app endpoint. Keep the link with the owner and the client only. The
+Google Sheet itself stays private to the people it is shared with.
 
 ## Run on localhost
 
@@ -27,12 +53,4 @@ Then open:
 http://localhost:8000
 ```
 
-## Access
-
-This repository is private. Access is limited to the owner and the client.
-Do not publish a public link.
-
-## Google Sheet
-
-The attached Google Sheet is linked from inside the software. Sheet access is
-limited to the owner and the client.
+Without `SCRIPT_URL`, entries are saved in the browser only.
