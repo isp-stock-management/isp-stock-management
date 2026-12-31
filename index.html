@@ -79,6 +79,10 @@ a{color:var(--blue);font-weight:750}.actions{display:flex;gap:10px;flex-wrap:wra
 <p class="small" style="margin-top:0">Made a wrong entry? Undo the last entry, or delete any single entry from the list below.</p>
 <button class="danger" id="undoLast" type="button">Undo Last Entry</button>
 <div class="msg" id="undoMsg"></div>
+<label for="entriesDateFilter">Find Entries by Date</label>
+<input type="date" id="entriesDateFilter" style="max-width:260px">
+<button class="secondary" id="showAllEntries" type="button">Show All Entries</button>
+<div class="small" id="entriesFilterMsg"></div>
 </section>
 <div class="panel" style="padding:0;overflow:auto"><table id="entriesTable"></table></div>
 
@@ -233,9 +237,19 @@ $('entriesTable').addEventListener('click',ev=>{
   deleteEntryById(entry.id);
   $('undoMsg').textContent='Entry deleted: '+describeEntry(entry)+'.';
 });
-function table(el,heads,rows){
+let entriesFilterDate='';
+$('entriesDateFilter').addEventListener('change',()=>{
+  entriesFilterDate=$('entriesDateFilter').value;
+  render();
+});
+$('showAllEntries').onclick=()=>{
+  entriesFilterDate='';
+  $('entriesDateFilter').value='';
+  render();
+};
+function table(el,heads,rows,emptyText){
   el.innerHTML='<tr>'+heads.map(h=>`<th>${h}</th>`).join('')+'</tr>'+
-   (rows.length?rows.map(r=>'<tr>'+r.map((c,i)=>`<td class="${i>0?'right':''}">${c}</td>`).join('')+'</tr>').join(''):`<tr><td colspan="${heads.length}">No entries yet.</td></tr>`);
+   (rows.length?rows.map(r=>'<tr>'+r.map((c,i)=>`<td class="${i>0?'right':''}">${c}</td>`).join('')+'</tr>').join(''):`<tr><td colspan="${heads.length}">${emptyText||'No entries yet.'}</td></tr>`);
 }
 function render(){
   const t=totals();
@@ -253,12 +267,19 @@ function render(){
     state.entries.filter(e=>e.date.startsWith(m)&&e.type==='received').reduce((s,e)=>s+e.qty,0),
     state.entries.filter(e=>e.date.startsWith(m)&&e.type==='used').reduce((s,e)=>s+e.qty,0)
   ]));
+  const visibleEntries=entriesFilterDate
+    ? state.entries.filter(e=>e.date===entriesFilterDate)
+    : state.entries;
+  $('entriesFilterMsg').textContent=entriesFilterDate
+    ? 'Showing entries for '+entriesFilterDate+' only. Press "Show All Entries" to see every entry.'
+    : '';
   table($('entriesTable'),['Date','Item','Type','Quantity','Unit','Action'],
-    [...state.entries].sort((a,b)=>b.date.localeCompare(a.date)).map(e=>{
+    [...visibleEntries].sort((a,b)=>b.date.localeCompare(a.date)).map(e=>{
       const i=ITEMS.find(x=>x.id===e.itemId);
       return [e.date,i.name,e.type==='received'?'Stock Received':'Used Today',e.qty,i.unit,
         `<button class="danger smallbtn" type="button" data-delete-id="${e.id}">Delete</button>`];
-    }));
+    }),
+    entriesFilterDate?'No entries on this date.':'No entries yet.');
   drawChart(t);
 }
 function drawChart(t){
